@@ -64,56 +64,50 @@ def worker_process(
         gpu_memory_utilization=teacher_config.get("gpu_memory_utilization", 0.9),
         use_chat_template=teacher_config.get("use_chat_template", True),
         truncate_after_boxed=teacher_config.get("truncate_after_boxed", True),
+        inference_batch_size=teacher_config.get("inference_batch_size"),
     )
 
     # 加载模型
     teacher.load()
 
-    # 生成结果
-    results = []
-    output_file = os.path.join(output_dir, f"worker_{worker_id}_results.jsonl")
-
     print(f"[Worker {worker_id}] Processing {len(data_chunk)} problems...")
 
-    start_time = time.time()
-
+    # 准备数据：添加 problem_idx 以便后续追踪
+    batch_data = []
     for i, item in enumerate(data_chunk):
-        problem_idx = start_idx + i
-        problem = item.get("problem", "")
+        batch_item = {
+            "problem": item.get("problem", ""),
+            "ground_truth_answer": item.get("answer", item.get("ground_truth_answer", "")),
+            "ground_truth_solution": item.get("solution", item.get("ground_truth_solution", "")),
+            "subject": item.get("subject", ""),
+            "level": item.get("level", ""),
+            "unique_id": item.get("unique_id", ""),
+            "original_problem_idx": start_idx + i,  # 原始数据中的索引
+        }
+        batch_data.append(batch_item)
 
-        try:
-            responses = teacher.generate(problem, num_samples=num_samples)
-        except Exception as e:
-            print(f"[Worker {worker_id}] Error at problem {problem_idx}: {e}")
-            responses = [""] * num_samples
+    # Worker 专属输出目录（用于断点续传）
+    worker_output_dir = os.path.join(output_dir, f"worker_{worker_id}")
+    os.makedirs(worker_output_dir, exist_ok=True)
 
-        # 每条回答作为单独一条记录
-        for sample_idx, response in enumerate(responses):
-            result = {
-                "problem": problem,
-                "response": response,
-                "ground_truth_answer": item.get("answer", item.get("ground_truth_answer", "")),
-                "ground_truth_solution": item.get("solution", item.get("ground_truth_solution", "")),
-                "subject": item.get("subject", ""),
-                "level": item.get("level", ""),
-                "unique_id": item.get("unique_id", ""),
-                "problem_idx": problem_idx,
-                "sample_idx": sample_idx,
-                "sample_id": f"{problem_idx}_{sample_idx}",
-            }
-            results.append(result)
+    # 批量生成
+    results = teacher.generate_batch(
+        batch_data,
+        prompt_key="problem",
+        output_dir=worker_output_dir,
+        save_interval=save_interval,
+        num_samples=num_samples,
+    )
 
-        # 定期保存checkpoint
-        if (i + 1) % save_interval == 0:
-            with open(output_file, 'w', encoding='utf-8') as f:
-                for r in results:
-                    f.write(json.dumps(r, ensure_ascii=False) + '\n')
-            elapsed = time.time() - start_time
-            avg_time = elapsed / (i + 1)
-            remaining = avg_time * (len(data_chunk) - i - 1)
-            print(f"[Worker {worker_id}] Checkpoint saved: {i+1}/{len(data_chunk)}, ETA: {remaining/60:.1f} min")
+    # 修正 problem_idx 为原始数据中的索引
+    for r in results:
+        if "original_problem_idx" in r:
+            r["problem_idx"] = r.pop("original_problem_idx")
+        # 重新生成 sample_id
+        r["sample_id"] = f"{r['problem_idx']}_{r['sample_idx']}"
 
-    # 最终保存
+    # 保存最终结果
+    output_file = os.path.join(output_dir, f"worker_{worker_id}_results.jsonl")
     with open(output_file, 'w', encoding='utf-8') as f:
         for r in results:
             f.write(json.dumps(r, ensure_ascii=False) + '\n')

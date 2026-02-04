@@ -23,6 +23,11 @@ teacher:
   tensor_parallel_size: 2
   gpu_memory_utilization: 0.8
 
+  # 批量推理配置：单次提交给 vLLM 的问题数量
+  # null 表示全量提交（推荐，最大化吞吐量）
+  # 设置具体数值可控制内存占用，如 32、64、128
+  inference_batch_size: null
+
   # 使用chat template格式化prompt（对于Instruct模型必须为true）
   use_chat_template: true
 

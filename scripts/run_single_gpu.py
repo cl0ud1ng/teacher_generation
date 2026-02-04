@@ -94,6 +94,7 @@ def main():
         gpu_memory_utilization=teacher_config.get("gpu_memory_utilization", 0.9),
         use_chat_template=teacher_config.get("use_chat_template", True),
         truncate_after_boxed=teacher_config.get("truncate_after_boxed", True),
+        inference_batch_size=teacher_config.get("inference_batch_size"),
     )
 
     print(f"Generating {num_samples} responses per problem...")

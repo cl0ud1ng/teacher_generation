@@ -153,6 +153,7 @@ class TeacherModel:
         gpu_memory_utilization: float = 0.9,
         use_chat_template: bool = True,
         truncate_after_boxed: bool = True,
+        inference_batch_size: Optional[int] = None,
     ):
         """
         初始化教师模型
@@ -178,6 +179,7 @@ class TeacherModel:
         self.num_samples = num_samples
         self.use_chat_template = use_chat_template
         self.truncate_after_boxed_enabled = truncate_after_boxed
+        self.inference_batch_size = inference_batch_size  # None 表示全量提交
 
         # 解析数据类型
         dtype_map = {
@@ -503,8 +505,9 @@ class TeacherModel:
 
         # 如果使用 vLLM，采用批量处理以提高效率
         if self.use_vllm and self.llm is not None:
-            batch_size = 16  # 每批处理的 prompt 数量
             data_to_process = data[start_idx:]
+            # inference_batch_size 为 None 时全量提交，否则按指定大小分批
+            batch_size = self.inference_batch_size or len(data_to_process)
 
             for batch_start in range(0, len(data_to_process), batch_size):
                 batch_end = min(batch_start + batch_size, len(data_to_process))
