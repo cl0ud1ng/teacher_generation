@@ -1,0 +1,30 @@
+# Teacher Generation 配置文件
+
+# 数据配置
+data:
+  dataset_path: "./data/filtered_problems.jsonl"
+  max_samples: null  # null 表示使用全部数据
+
+# 教师模型配置
+teacher:
+  model_name_or_path: "/mnt/models/qwen2.5-14b-instruct"
+  torch_dtype: "bfloat16"
+  device_map: "auto"
+  max_new_tokens: 4096
+  temperature: 0.7
+  top_p: 0.95
+  do_sample: true
+  num_samples: 10  # 每个问题采样的回答条数
+  output_dir: "./outputs/teacher_generated"
+  save_interval: 10
+
+  # vLLM 加速配置
+  use_vllm: true
+  tensor_parallel_size: 2
+  gpu_memory_utilization: 0.8
+
+  # 使用chat template格式化prompt（对于Instruct模型必须为true）
+  use_chat_template: true
+
+  # 是否在 \boxed{} 后截断输出（设为 false 可查看完整输出）
+  truncate_after_boxed: false
